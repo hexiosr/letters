@@ -3,6 +3,7 @@
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
   --toolbar-h: 64px;
+  --page-pad: 1.5rem;
   --rail-x: .6rem;
   --rail-gap: 2.1rem;
 }
@@ -358,7 +359,7 @@ body::before {
   position: sticky;
   top: 0;
   z-index: 20;
-  padding: .7rem 1.5rem;
+  padding: .7rem 0;
   background: var(--glass-toolbar);
   border-bottom: 1px solid var(--glass-edge);
   box-shadow: 0 1px 0 var(--glass-hi) inset, 0 18px 30px -30px rgba(40, 16, 80, .5);
@@ -373,6 +374,7 @@ body::before {
   gap: .7rem;
   max-width: 54rem;
   margin: 0 auto;
+  padding: 0 var(--page-pad) 0 calc(var(--page-pad) + var(--rail-x));
 }
 
 .search {
@@ -508,7 +510,7 @@ body::before {
   z-index: 1;
   max-width: 54rem;
   margin: 0 auto;
-  padding: 1.8rem 1.5rem 6rem;
+  padding: 1.8rem var(--page-pad) 6rem;
 }
 
 .timeline-status {
@@ -531,7 +533,7 @@ body::before {
 .timeline::before {
   content: "";
   position: absolute;
-  left: var(--rail-x);
+  left: calc(var(--rail-x) - 1px);
   top: var(--rail-top);
   bottom: .8rem;
   width: 2px;
@@ -548,7 +550,7 @@ body::before {
 .timeline::after {
   content: "";
   position: absolute;
-  left: var(--rail-x);
+  left: calc(var(--rail-x) - 1px);
   top: var(--rail-top);
   width: 2px;
   height: calc((100% - var(--rail-top) - .8rem) * var(--read-progress));
@@ -1215,10 +1217,10 @@ dialog:focus {
 /* ---------- 窄屏 ---------- */
 
 @media (max-width: 640px) {
-  :root { --rail-x: .42rem; --rail-gap: 1.65rem; }
+  :root { --page-pad: 1rem; --rail-x: .42rem; --rail-gap: 1.65rem; }
   .hero h1 { letter-spacing: .24em; text-indent: .24em; }
   .toolbar-wrap {
-    padding: .6rem 1rem;
+    padding: .6rem 0;
     -webkit-backdrop-filter: blur(16px) saturate(1.8) brightness(1.02);
     backdrop-filter: blur(16px) saturate(1.8) brightness(1.02);
   }
