@@ -29,6 +29,7 @@
   const toTopBtn = document.getElementById('to-top');
   const jumpVeil = document.getElementById('jump-veil');
   const themeToggle = document.getElementById('theme-toggle');
+  const miniTimeline = document.getElementById('mini-timeline');
 
   const state = { items: [], filtered: [], query: '', lastRandom: null };
 
@@ -42,7 +43,9 @@
 
   const entityDecoder = document.createElement('textarea');
   function decodeEntities(text) {
-    entityDecoder.innerHTML = text;
+    // Escape literal angle brackets first so a </textarea> in the data
+    // cannot close the decoder early and truncate (or inject into) the value.
+    entityDecoder.innerHTML = String(text).replace(/</g, '&lt;').replace(/>/g, '&gt;');
     return entityDecoder.value;
   }
 
@@ -79,7 +82,9 @@
       const ts = match ? Date.UTC(year, month - 1, day) : 0;
       const name = decodeEntities((typeof m.PersonName === 'string' && m.PersonName.trim()) || '匿名');
       const content = typeof m.Content === 'string' ? m.Content.trim() : '';
-      const plain = `${name} ${splitLines(content).join(' ')} ${date}`.toLowerCase();
+      // Index only the displayed name: the @hash handle is hidden in the UI,
+      // so searching it would match a note with nothing visible to highlight.
+      const plain = `${splitName(name).main} ${splitLines(content).join(' ')} ${date}`.toLowerCase();
       return { index, date, year, month, day, ts, name, content, plain };
     });
     items.sort((a, b) => (b.ts - a.ts) || (a.index - b.index));
@@ -123,8 +128,9 @@
   }
 
   function createNote(item) {
+    const lines = splitLines(item.content);
     const note = document.createElement('article');
-    note.className = 'note';
+    note.className = lines.join('').length > 120 ? 'note is-long' : 'note';
     note.tabIndex = 0;
     note.setAttribute('role', 'button');
     note.setAttribute('aria-haspopup', 'dialog');
@@ -149,7 +155,6 @@
 
     const content = document.createElement('p');
     content.className = 'note-content';
-    const lines = splitLines(item.content);
     if (!lines.length) {
       content.textContent = '（空白留言）';
     } else {
@@ -271,6 +276,19 @@
     timeline.append(frag);
     emptyEl.hidden = all.length !== 0;
     updateStatus(all.length);
+    syncRailTop();
+  }
+
+  function syncRailTop() {
+    const firstLabel = timeline.querySelector('.year-label');
+    if (!firstLabel) {
+      timeline.style.setProperty('--rail-top', '0px');
+      return;
+    }
+    const labelRect = firstLabel.getBoundingClientRect();
+    const timelineRect = timeline.getBoundingClientRect();
+    const center = labelRect.top - timelineRect.top + labelRect.height / 2;
+    timeline.style.setProperty('--rail-top', `${Math.max(0, center)}px`);
   }
 
   function updateStatus(total) {
@@ -288,7 +306,9 @@
 
   function buildYearNav() {
     yearNav.textContent = '';
-    const years = [...new Set(state.items.map((item) => item.year))].filter((y) => y !== null);
+    const years = [...new Set(state.items.map((item) => item.year))]
+      .filter((y) => y !== null)
+      .sort((a, b) => a - b);
     if (years.length < 2) return;
 
     for (const year of years) {
@@ -404,6 +424,45 @@
     }, 190);
   }
 
+  function buildMiniTimeline() {
+    miniTimeline.textContent = '';
+    const years = [...new Set(state.items.map((item) => item.year))]
+      .filter((year) => year !== null)
+      .sort((a, b) => b - a);
+    const counts = new Map();
+    for (const item of state.items) {
+      counts.set(monthKey(item), (counts.get(monthKey(item)) || 0) + 1);
+    }
+
+    years.forEach((year, yearIndex) => {
+      const block = document.createElement('div');
+      block.className = 'mini-year';
+      block.style.setProperty('--year-mark', `var(--tint-${['a', 'b', 'c'][yearIndex % 3]})`);
+
+      const label = document.createElement('span');
+      label.className = 'mini-year-label';
+      label.textContent = String(year).slice(2);
+      block.append(label);
+
+      const months = document.createElement('div');
+      months.className = 'mini-months';
+      for (let month = 12; month >= 1; month -= 1) {
+        const key = `${year}-${month}`;
+        const count = counts.get(key) || 0;
+        if (!count) continue;
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = 'mini-dot is-filled';
+        dot.title = `${year} 年 ${month} 月 · ${count} 条`;
+        dot.setAttribute('aria-label', dot.title);
+        dot.addEventListener('click', () => jumpToMonth(key));
+        months.append(dot);
+      }
+      block.append(months);
+      miniTimeline.append(block);
+    });
+  }
+
   function pickRandom() {
     const pool = state.filtered.length ? state.filtered : state.items;
     if (!pool.length) return null;
@@ -430,7 +489,7 @@
   function zoomIn(el, originEl) {
     if (reduceMotion) return;
     const card = el.querySelector('.random-card');
-    if (!card) return;
+    if (!card || typeof card.animate !== 'function') return;
 
     const to = card.getBoundingClientRect();
     if (!to.width || !to.height) return;
@@ -480,14 +539,27 @@
     const card = el.querySelector('.random-card');
     const originEl = dialogOrigin.get(el) || null;
 
-    if (card && originEl && originEl.isConnected) {
+    let settled = false;
+    const settle = () => {
+      if (settled) return;
+      settled = true;
+      if (card) card.style.transformOrigin = '';
+      el.classList.remove('is-closing', 'is-zooming-back');
+      if (el.open) el.close();
+      if (afterClose) afterClose();
+    };
+
+    if (card && typeof card.getAnimations === 'function') {
       card.getAnimations().forEach((anim) => anim.cancel());
+    }
+
+    if (card && originEl && originEl.isConnected && typeof card.animate === 'function') {
       const to = card.getBoundingClientRect();
       const from = originEl.getBoundingClientRect();
       if (to.width && to.height && from.width && from.height) {
         el.classList.add('is-closing', 'is-zooming-back');
         card.style.transformOrigin = '0 0';
-        card.animate([
+        const anim = card.animate([
           { transform: 'none', opacity: 1 },
           { opacity: 1, offset: .55 },
           {
@@ -497,26 +569,23 @@
         ], {
           duration: ZOOM_CLOSE_MS,
           easing: 'cubic-bezier(.5, 0, .2, 1)'
-        }).finished.catch(() => {}).then(() => {
-          card.style.transformOrigin = '';
-          el.classList.remove('is-closing', 'is-zooming-back');
-          if (el.open) el.close();
-          if (afterClose) afterClose();
+        });
+        // A backgrounded tab can leave `finished` pending forever, which used
+        // to keep the dialog open and the background scroll locked.
+        const watchdog = setTimeout(() => {
+          anim.cancel();
+          settle();
+        }, ZOOM_CLOSE_MS + 300);
+        anim.finished.catch(() => {}).then(() => {
+          clearTimeout(watchdog);
+          settle();
         });
         return;
       }
     }
 
-    if (card) {
-      card.getAnimations().forEach((anim) => anim.cancel());
-      card.style.transformOrigin = '';
-    }
     el.classList.add('is-closing');
-    setTimeout(() => {
-      el.classList.remove('is-closing');
-      el.close();
-      if (afterClose) afterClose();
-    }, DIALOG_CLOSE_MS);
+    setTimeout(settle, DIALOG_CLOSE_MS);
   }
 
   function openNote(item, originEl) {
@@ -550,20 +619,30 @@
   }
 
   let swapping = false;
+  let pendingRandom = false;
   function showRandom() {
-    const item = pickRandom();
-    if (!item) return;
-
+    // Draw only once we know the click will be shown: picking up front and
+    // then bailing on `swapping` consumed a pick (and lastRandom) invisibly.
     if (!dialog.open) {
+      const item = pickRandom();
+      if (!item) return;
       renderRandom(item);
       openModal(dialog, randomBtn);
       return;
     }
-    if (swapping || reduceMotion) {
-      if (!swapping) renderRandom(item);
+    if (swapping) {
+      pendingRandom = true;
+      return;
+    }
+    if (reduceMotion) {
+      const item = pickRandom();
+      if (!item) return;
+      renderRandom(item);
       return;
     }
 
+    const item = pickRandom();
+    if (!item) return;
     swapping = true;
     const card = dialog.querySelector('.random-card');
     card.classList.add('is-swapping');
@@ -571,6 +650,9 @@
       renderRandom(item);
       card.classList.remove('is-swapping');
       swapping = false;
+      const shouldContinue = pendingRandom && dialog.open;
+      pendingRandom = false;
+      if (shouldContinue) showRandom();
     }, 140);
   }
 
@@ -638,7 +720,9 @@
 
   function blockBackgroundScroll(event) {
     if (!document.querySelector('dialog[open]')) return;
-    if (event.target.closest && event.target.closest('.random-content, .month-grid')) return;
+    // The old allow-list only covered .random-content / .month-grid, so a
+    // swipe starting on padding, metadata or a month heading did nothing.
+    if (event.target instanceof Element && event.target.closest('dialog[open]')) return;
     const selection = window.getSelection();
     if (selection && !selection.isCollapsed) return;
     event.preventDefault();
@@ -667,7 +751,10 @@
     });
   }
 
-  window.addEventListener('resize', syncToolbarHeight);
+  window.addEventListener('resize', () => {
+    syncToolbarHeight();
+    syncRailTop();
+  });
   if ('ResizeObserver' in window) {
     new ResizeObserver(syncToolbarHeight).observe(toolbarWrap);
   }
@@ -705,7 +792,20 @@
   });
 
   function syncToTop() {
-    toTopBtn.classList.toggle('is-visible', window.scrollY > 600);
+    const scrolled = window.scrollY > 600;
+    toTopBtn.classList.toggle('is-visible', scrolled);
+
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    const progress = max > 0 ? Math.min(1, window.scrollY / max) : 0;
+    document.documentElement.style.setProperty('--scroll-progress', progress.toFixed(4));
+
+    const rect = timeline.getBoundingClientRect();
+    const timelineTop = window.scrollY + rect.top;
+    const timelineHeight = timeline.offsetHeight;
+    const readProgress = timelineHeight > 0
+      ? Math.max(0, Math.min(1, (window.scrollY + window.innerHeight * .6 - timelineTop) / timelineHeight))
+      : 0;
+    timeline.style.setProperty('--read-progress', readProgress.toFixed(4));
   }
   window.addEventListener('scroll', syncToTop, { passive: true });
   toTopBtn.addEventListener('click', () => {
@@ -734,6 +834,7 @@
 
       buildYearNav();
       buildMonthMenu();
+      buildMiniTimeline();
       applyFilter('');
       syncToolbarHeight();
     } catch (error) {

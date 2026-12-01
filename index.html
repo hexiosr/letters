@@ -27,13 +27,17 @@
     <span class="bg-blob bg-blob-3"></span>
   </div>
   <div class="jump-veil" id="jump-veil" aria-hidden="true"></div>
+  <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
   <a class="skip-link" href="#timeline">跳到留言</a>
+  <a class="skip-link skip-end" href="#feed-end">跳到末尾</a>
+  <nav class="mini-timeline" id="mini-timeline" aria-label="留言密度导航"></nav>
 
   <header class="hero">
     <p class="eyebrow">Message Book</p>
     <h1>留言</h1>
     <div class="hero-rule" aria-hidden="true"><span></span></div>
     <p class="lede" id="hero-lede" hidden><span id="total-count"></span> 条留言 · <span id="year-range"></span></p>
+    <p class="hero-sub">把散落在旧页面上的话，按时间重新排好。</p>
     <nav class="year-nav" id="year-nav" aria-label="按年份跳转"></nav>
   </header>
 
@@ -65,14 +69,15 @@
     </div>
   </div>
 
-  <section class="feed" aria-label="留言时间线">
+  <div class="feed">
     <p class="timeline-status" id="search-status" role="status" aria-live="polite">正在翻信…</p>
-    <main id="timeline" class="timeline"></main>
+    <main id="timeline" class="timeline" aria-label="留言时间线"></main>
     <div class="empty" id="empty" hidden>
       <p class="empty-title">没有找到相关留言</p>
       <p class="empty-hint">换个关键词试试，或者清空搜索。</p>
     </div>
-  </section>
+    <span id="feed-end" tabindex="-1"></span>
+  </div>
 
   <p class="credit">Designed by <a href="https://github.com/hexiosr" target="_blank" rel="noopener noreferrer">ziphooo</a></p>
 
